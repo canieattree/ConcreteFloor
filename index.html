@@ -1,0 +1,1402 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Concrete Floor - Don't Slip!</title>
+  <style>
+    :root {
+      --bg1: #0f172a;
+      --bg2: #1e293b;
+      --text: #e2e8f0;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --accent2: #22c55e;
+      --danger: #f97316;
+      --danger2: #ef4444;
+      --gold: #facc15;
+      --shadow: 0 18px 46px rgba(0,0,0,0.35);
+      --radius: 18px;
+    }
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      font-family: Inter, system-ui, -apple-system, Segoe UI, sans-serif;
+      color: var(--text);
+      background: linear-gradient(180deg, var(--bg2), var(--bg1));
+    }
+    canvas { display: block; width: 100vw; height: 100vh; }
+    .screen, .hud, .toast, .fade { position: fixed; inset: 0; }
+    .screen {
+      z-index: 20;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+      pointer-events: none;
+    }
+    .panel {
+      pointer-events: auto;
+      width: min(980px, 96vw);
+      max-height: 90vh;
+      overflow: auto;
+      border-radius: 28px;
+      background: linear-gradient(180deg, rgba(30,41,59,0.97), rgba(15,23,42,0.98));
+      border: 1px solid rgba(255,255,255,0.08);
+      box-shadow: var(--shadow);
+      padding: 24px;
+      backdrop-filter: blur(10px);
+    }
+    .hero { display: grid; grid-template-columns: 1.15fr 0.85fr; gap: 20px; }
+    .card {
+      background: linear-gradient(180deg, rgba(255,255,255,0.055), rgba(255,255,255,0.025));
+      border: 1px solid rgba(255,255,255,0.08);
+      border-radius: var(--radius);
+      padding: 18px;
+    }
+    h1, h2, h3, p { margin: 0; }
+    h1 { font-size: clamp(2.2rem, 4vw, 4rem); line-height: 1; letter-spacing: -0.04em; margin-bottom: 12px; }
+    h2 { font-size: clamp(1.2rem, 2vw, 1.9rem); margin-bottom: 12px; }
+    h3 { font-size: 1.08rem; }
+    .subtitle { color: var(--muted); line-height: 1.5; margin-bottom: 16px; }
+    .accent { color: var(--accent); }
+    .row, .buttonRow { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; }
+    button {
+      pointer-events: auto;
+      border: 0;
+      border-radius: 14px;
+      padding: 12px 18px;
+      font-size: 0.98rem;
+      font-weight: 800;
+      cursor: pointer;
+      color: white;
+      box-shadow: 0 10px 22px rgba(0,0,0,0.25);
+      transition: transform 0.14s ease, filter 0.14s ease;
+    }
+    button:hover { transform: translateY(-2px); filter: brightness(1.04); }
+    button:active { transform: translateY(0); }
+    .primary { background: linear-gradient(135deg, var(--accent), #2563eb); }
+    .secondary { background: linear-gradient(135deg, #475569, #334155); }
+    .success { background: linear-gradient(135deg, var(--accent2), #15803d); }
+    .warn { background: linear-gradient(135deg, var(--danger), var(--danger2)); }
+    .stats {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 12px;
+      margin-top: 14px;
+    }
+    .stat {
+      border-radius: 14px;
+      padding: 14px;
+      background: rgba(255,255,255,0.05);
+      border: 1px solid rgba(255,255,255,0.07);
+    }
+    .stat .label {
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      font-size: 0.8rem;
+      margin-bottom: 6px;
+    }
+    .stat .value { font-size: 1.28rem; font-weight: 800; }
+    .tips { display: grid; gap: 10px; margin-top: 14px; }
+    .tip {
+      background: rgba(255,255,255,0.04);
+      border-left: 4px solid rgba(56,189,248,0.7);
+      border-radius: 0 12px 12px 0;
+      padding: 10px 12px;
+      line-height: 1.45;
+      color: #dbeafe;
+    }
+    .hud {
+      display: none;
+      z-index: 10;
+      padding: 14px;
+      pointer-events: none;
+    }
+    .hudInner { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
+    .hudPanel {
+      pointer-events: auto;
+      background: rgba(15,23,42,0.74);
+      border: 1px solid rgba(255,255,255,0.08);
+      border-radius: 18px;
+      box-shadow: var(--shadow);
+      padding: 12px 14px;
+      backdrop-filter: blur(10px);
+    }
+    .hudTitle { font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); margin-bottom: 6px; }
+    .hudMain { font-size: 1.05rem; font-weight: 800; }
+    .meters { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
+    .pill {
+      border-radius: 999px;
+      padding: 7px 10px;
+      background: rgba(255,255,255,0.06);
+      border: 1px solid rgba(255,255,255,0.08);
+      font-size: 0.86rem;
+    }
+    .controls { display: flex; gap: 10px; flex-wrap: wrap; }
+    .levelGrid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 14px;
+      margin-top: 18px;
+    }
+    .levelCard {
+      pointer-events: auto;
+      border-radius: 16px;
+      padding: 16px;
+      background: linear-gradient(180deg, rgba(255,255,255,0.06), rgba(255,255,255,0.03));
+      border: 1px solid rgba(255,255,255,0.08);
+      cursor: pointer;
+      transition: transform 0.14s ease, border-color 0.14s ease;
+    }
+    .levelCard:hover { transform: translateY(-3px); border-color: rgba(56,189,248,0.55); }
+    .locked { opacity: 0.58; filter: grayscale(0.2); cursor: not-allowed; }
+    .toast {
+      z-index: 25;
+      display: flex;
+      align-items: flex-end;
+      justify-content: center;
+      padding: 24px;
+      pointer-events: none;
+    }
+    .toastMsg {
+      opacity: 0;
+      transform: translateY(14px);
+      transition: opacity 0.2s ease, transform 0.2s ease;
+      background: rgba(15,23,42,0.9);
+      border: 1px solid rgba(255,255,255,0.08);
+      border-radius: 999px;
+      padding: 12px 18px;
+      box-shadow: var(--shadow);
+    }
+    .toastMsg.show { opacity: 1; transform: translateY(0); }
+    .fade {
+      z-index: 24;
+      background: #020617;
+      opacity: 0;
+      transition: opacity 0.22s ease;
+      pointer-events: none;
+    }
+    .show { display: flex !important; }
+    .mini { color: var(--muted); line-height: 1.5; font-size: 0.92rem; }
+    .kbd {
+      display: inline-flex;
+      min-width: 26px;
+      height: 26px;
+      align-items: center;
+      justify-content: center;
+      padding: 0 8px;
+      border-radius: 8px;
+      background: rgba(255,255,255,0.09);
+      border: 1px solid rgba(255,255,255,0.1);
+      font-size: 0.82rem;
+      font-weight: 800;
+    }
+    @media (max-width: 860px) {
+      .hero { grid-template-columns: 1fr; }
+      .hudInner { flex-direction: column; }
+    }
+  </style>
+</head>
+<body>
+  <canvas id="game"></canvas>
+  <div id="hud" class="hud">
+    <div class="hudInner">
+      <div class="hudPanel">
+        <div class="hudTitle">Run Status</div>
+        <div class="hudMain" id="hudLevel">Level 1</div>
+        <div class="meters">
+          <div class="pill" id="hudTimer">Time: 0.0s</div>
+          <div class="pill" id="hudFalls">Falls: 0</div>
+          <div class="pill" id="hudStars">Stars: 0 / 3</div>
+          <div class="pill" id="hudGrip">Grip: Stable</div>
+          <div class="pill" id="hudMechanic">Mechanic: Basic</div>
+        </div>
+      </div>
+      <div class="hudPanel controls">
+        <button class="secondary" id="pauseBtn">Pause</button>
+        <button class="secondary" id="restartBtn">Restart</button>
+        <button class="secondary" id="menuBtn">Menu</button>
+      </div>
+    </div>
+  </div>
+  <div id="screen" class="screen"></div>
+  <div class="toast"><div id="toastMsg" class="toastMsg"></div></div>
+  <div id="fade" class="fade"></div>
+
+  <script>
+    (() => {
+      'use strict';
+
+      const canvas = document.getElementById('game');
+      const ctx = canvas.getContext('2d');
+      const screen = document.getElementById('screen');
+      const hud = document.getElementById('hud');
+      const fade = document.getElementById('fade');
+      const toastEl = document.getElementById('toastMsg');
+      const pauseBtn = document.getElementById('pauseBtn');
+      const restartBtn = document.getElementById('restartBtn');
+      const menuBtn = document.getElementById('menuBtn');
+      const hudLevel = document.getElementById('hudLevel');
+      const hudTimer = document.getElementById('hudTimer');
+      const hudFalls = document.getElementById('hudFalls');
+      const hudStars = document.getElementById('hudStars');
+      const hudGrip = document.getElementById('hudGrip');
+      const hudMechanic = document.getElementById('hudMechanic');
+
+      const STORAGE_KEY = 'concrete_floor_save_v5';
+      const RUN_SAVE_KEY = 'concrete_floor_run_save_v1';
+      const BASE_H = 720;
+      const FLOOR_Y = 590;
+      const GRAVITY = 1750;
+      const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+      const lerp = (a, b, t) => a + (b - a) * t;
+      const rand = (a, b) => a + Math.random() * (b - a);
+
+      let lastTime = 0;
+      let accumulator = 0;
+      const fixedDt = 1 / 120;
+      let toastTimer = 0;
+
+      const input = { left: false, right: false, jump: false, justJump: false };
+      const save = loadSave();
+      const state = {
+        levelIndex: 0,
+        level: null,
+        player: null,
+        inLevel: false,
+        paused: false,
+        complete: false,
+        cameraX: 0,
+        levelTime: 0,
+        falls: 0,
+        starsCollected: 0,
+        respawnX: 0,
+        respawnY: 0,
+        particles: [],
+        confetti: [],
+        oneLife: false,
+      };
+
+      function loadSave() {
+        try {
+          const raw = localStorage.getItem(STORAGE_KEY);
+          if (!raw) return { unlocked: 1, best: {} };
+          const parsed = JSON.parse(raw);
+          return { unlocked: Math.max(1, parsed.unlocked || 1), best: parsed.best || {} };
+        } catch {
+          return { unlocked: 1, best: {} };
+        }
+      }
+      function storeSave() {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(save));
+      }
+
+      function saveRunState() {
+        if (!state.inLevel || !state.level || !state.player || state.complete) return;
+        const payload = {
+          levelIndex: state.levelIndex,
+          levelId: state.level.id,
+          oneLife: state.oneLife,
+          level: state.level,
+          player: state.player,
+          levelTime: state.levelTime,
+          falls: state.falls,
+          starsCollected: state.starsCollected,
+          respawnX: state.respawnX,
+          respawnY: state.respawnY,
+        };
+        localStorage.setItem(RUN_SAVE_KEY, JSON.stringify(payload));
+      }
+
+      function clearRunState() {
+        localStorage.removeItem(RUN_SAVE_KEY);
+      }
+
+      function loadRunState() {
+        try {
+          const raw = localStorage.getItem(RUN_SAVE_KEY);
+          if (!raw) return null;
+          return JSON.parse(raw);
+        } catch {
+          return null;
+        }
+      }
+
+      function resize() {
+        const dpr = Math.max(1, Math.min(2, window.devicePixelRatio || 1));
+        canvas.width = Math.floor(window.innerWidth * dpr);
+        canvas.height = Math.floor(window.innerHeight * dpr);
+        canvas.style.width = window.innerWidth + 'px';
+        canvas.style.height = window.innerHeight + 'px';
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      }
+      window.addEventListener('resize', resize);
+      resize();
+
+      function seg(x, w, y = FLOOR_Y, extras = {}) { return { x, y, w, h: BASE_H - y, type: 'ground', ...extras }; }
+      function slick(x, y, w, slip, label) { return { x, y, w, h: 14, slip, label }; }
+      function star(x, y) { return { x, y }; }
+      function cp(x, y) { return { x, y }; }
+      function sign(x, y, text) { return { x, y, text }; }
+      function level(id, name, theme, mechanicLabel, subtitle, targetTime, finishX, segments, slickZones, checkpoints, stars, signs) {
+        return {
+          id, name, theme, mechanicLabel, subtitle, targetTime,
+          start: { x: 120, y: FLOOR_Y - 54 },
+          finish: { x: finishX, y: FLOOR_Y - 150, w: 54, h: 150 },
+          segments, slickZones, checkpoints, stars, signs,
+          worldWidth: finishX + 260,
+        };
+      }
+
+      const levels = [
+        level(1, 'Training Slab', 'training', 'Basic', 'Dry concrete and light slip. Learn the feel.', 24, 2010,
+          [seg(0, 620), seg(730, 320), seg(1160, 360), seg(1620, 520)],
+          [slick(300, FLOOR_Y - 6, 140, 0.46, 'Polished patch'), slick(1260, FLOOR_Y - 6, 110, 0.58, 'Dusty skim')],
+          [cp(1180, FLOOR_Y - 90)],
+          [star(520, FLOOR_Y - 80), star(1300, FLOOR_Y - 86), star(1880, FLOOR_Y - 118)],
+          [sign(120, FLOOR_Y - 118, 'Shiny concrete is slippery.'), sign(1110, FLOOR_Y - 135, 'Checkpoint ahead.')]
+        ),
+        level(2, 'Warehouse Walk', 'warehouse', 'Conveyors', 'Moving walkways push you. Keep your balance.', 32, 2800,
+          [seg(0, 500), seg(620, 420), seg(1140, 430), seg(1680, 450), seg(2230, 660)],
+          [slick(150, FLOOR_Y - 6, 180, 0.52, 'Sealed lane'), slick(1790, FLOOR_Y - 6, 150, 0.68, 'Oil mist')],
+          [cp(1160, FLOOR_Y - 90), cp(2240, FLOOR_Y - 90)],
+          [star(420, FLOOR_Y - 110), star(1380, FLOOR_Y - 120), star(2580, FLOOR_Y - 110)],
+          [sign(70, FLOOR_Y - 118, 'Belts can push with or against you.'), sign(2290, FLOOR_Y - 135, 'Final push.')]
+        ),
+        level(3, 'Factory Finals', 'factory', 'Jump Pads', 'Pads add height, but every launch is tuned to be usable.', 38, 3400,
+          [seg(0, 460), seg(590, 390), seg(1090, 420), seg(1620, 410), seg(2150, 460), seg(2730, 760)],
+          [slick(130, FLOOR_Y - 6, 160, 0.55, 'Glossed lane'), slick(1700, FLOOR_Y - 6, 170, 0.72, 'Runoff'), slick(2890, FLOOR_Y - 6, 180, 0.78, 'Final slab')],
+          [cp(1110, FLOOR_Y - 90), cp(2170, FLOOR_Y - 90), cp(2750, FLOOR_Y - 90)],
+          [star(360, FLOOR_Y - 138), star(1840, FLOOR_Y - 140), star(3200, FLOOR_Y - 150)],
+          [sign(70, FLOOR_Y - 118, 'Orange pads launch higher.'), sign(2870, FLOOR_Y - 136, 'Clean finish line ahead.')]
+        ),
+        level(4, 'Loading Bay', 'loading', 'Crumble Tiles', 'Move quickly after landing on marked cracked slabs.', 42, 3550,
+          [seg(0, 430), seg(550, 380), seg(1030, 350), seg(1490, 420), seg(2030, 380), seg(2520, 480), seg(3110, 590)],
+          [slick(180, FLOOR_Y - 6, 140, 0.58, 'Seal coat'), slick(2110, FLOOR_Y - 6, 160, 0.74, 'Machine wash'), slick(3230, FLOOR_Y - 6, 140, 0.78, 'Mirror finish')],
+          [cp(1040, FLOOR_Y - 90), cp(2040, FLOOR_Y - 90), cp(3120, FLOOR_Y - 90)],
+          [star(300, FLOOR_Y - 120), star(1750, FLOOR_Y - 125), star(3400, FLOOR_Y - 130)],
+          [sign(70, FLOOR_Y - 118, 'Cracked blocks will drop after a moment.'), sign(3160, FLOOR_Y - 136, 'One last clean line.')]
+        ),
+        level(5, 'Night Shift', 'night', 'Mixed', 'Longest course. Conveyors, pads, crumble, and slick concrete together.', 48, 4040,
+          [seg(0, 420), seg(540, 340), seg(980, 340), seg(1420, 360), seg(1890, 390), seg(2380, 410), seg(2900, 420), seg(3430, 780)],
+          [slick(120, FLOOR_Y - 6, 170, 0.6, 'Cold glaze'), slick(1950, FLOOR_Y - 6, 150, 0.76, 'Grease film'), slick(3620, FLOOR_Y - 6, 190, 0.84, 'Moon slab')],
+          [cp(990, FLOOR_Y - 90), cp(1900, FLOOR_Y - 90), cp(2910, FLOOR_Y - 90), cp(3440, FLOOR_Y - 90)],
+          [star(250, FLOOR_Y - 126), star(2110, FLOOR_Y - 132), star(3780, FLOOR_Y - 146)],
+          [sign(60, FLOOR_Y - 118, 'Everything you learned comes together here.'), sign(3480, FLOOR_Y - 136, 'Do not oversteer on the last slab.')]
+        ),
+        level(6, 'Skybridge Sprint', 'skybridge', 'Fast Belts', 'High suspended bridges with strong conveyor routing.', 44, 3720,
+          [seg(0, 420), seg(540, 360), seg(1010, 380), seg(1500, 390), seg(2000, 420), seg(2540, 430), seg(3080, 700)],
+          [slick(170, FLOOR_Y - 6, 120, 0.54, 'Wind polish'), slick(1600, FLOOR_Y - 6, 150, 0.7, 'Sky frost'), slick(3220, FLOOR_Y - 6, 140, 0.78, 'Glassy span')],
+          [cp(1020, FLOOR_Y - 90), cp(2010, FLOOR_Y - 90), cp(3090, FLOOR_Y - 90)],
+          [star(320, FLOOR_Y - 130), star(1840, FLOOR_Y - 130), star(3380, FLOOR_Y - 140)],
+          [sign(60, FLOOR_Y - 118, 'Belts are stronger up here.'), sign(3120, FLOOR_Y - 136, 'Ride the last bridge cleanly.')]
+        ),
+        level(7, 'Boiler Room', 'boiler', 'Pad Chains', 'Layered jump pads and short landings, all tuned to connect.', 47, 3920,
+          [seg(0, 410), seg(520, 320), seg(940, 320), seg(1360, 330), seg(1800, 340), seg(2260, 360), seg(2740, 390), seg(3260, 760)],
+          [slick(120, FLOOR_Y - 6, 120, 0.5, 'Steam film'), slick(1880, FLOOR_Y - 6, 130, 0.7, 'Heated runoff'), slick(3380, FLOOR_Y - 6, 170, 0.8, 'Condensed slab')],
+          [cp(950, FLOOR_Y - 90), cp(1810, FLOOR_Y - 90), cp(2750, FLOOR_Y - 90), cp(3270, FLOOR_Y - 90)],
+          [star(240, FLOOR_Y - 130), star(2050, FLOOR_Y - 136), star(3560, FLOOR_Y - 146)],
+          [sign(60, FLOOR_Y - 118, 'Orange pads chain together here.'), sign(3310, FLOOR_Y - 136, 'Final boiler line.')]
+        ),
+        level(8, 'Endless Yard', 'endless', 'Infinite', 'Procedurally generated run. Different each time.', 0, 2200,
+          [seg(0, 700), seg(840, 360), seg(1320, 380), seg(1820, 520)],
+          [slick(210, FLOOR_Y - 6, 140, 0.52, 'Starter sheen')],
+          [cp(1340, FLOOR_Y - 90)],
+          [star(500, FLOOR_Y - 110)],
+          [sign(80, FLOOR_Y - 118, 'This yard never ends.')]
+        )
+      ];
+
+      function applyMechanics(level) {
+        if (level.id === 2) {
+          level.segments[1].conveyor = 120;
+          level.segments[3].conveyor = -110;
+        }
+        if (level.id === 3) {
+          level.segments[1].jumpPad = { x: 840, w: 70, boost: 910 };
+          level.segments[4].jumpPad = { x: 2460, w: 70, boost: 930 };
+        }
+        if (level.id === 4) {
+          level.segments[2].crumble = { x: 1160, w: 80, timer: 0.45, falling: false, triggered: false, t: 0 };
+          level.segments[4].crumble = { x: 2170, w: 90, timer: 0.55, falling: false, triggered: false, t: 0 };
+        }
+        if (level.id === 5) {
+          level.segments[1].conveyor = 110;
+          level.segments[3].jumpPad = { x: 1560, w: 70, boost: 900 };
+          level.segments[5].crumble = { x: 2500, w: 80, timer: 0.45, falling: false, triggered: false, t: 0 };
+          level.segments[6].conveyor = -110;
+        }
+        if (level.id === 6) {
+          level.segments[1].conveyor = 150;
+          level.segments[3].conveyor = -140;
+          level.segments[5].conveyor = 150;
+        }
+        if (level.id === 7) {
+          level.segments[1].jumpPad = { x: 650, w: 70, boost: 880 };
+          level.segments[3].jumpPad = { x: 1490, w: 70, boost: 900 };
+          level.segments[5].jumpPad = { x: 2390, w: 70, boost: 920 };
+        }
+        if (level.id === 8) {
+          level.infinite = true;
+          level.generatedUntil = level.worldWidth;
+        }
+      }
+
+      function cloneLevel(source) {
+        const lvl = JSON.parse(JSON.stringify(source));
+        applyMechanics(lvl);
+        return lvl;
+      }
+
+      function createPlayer(x, y) {
+        return {
+          x, y, w: 34, h: 54,
+          vx: 0, vy: 0,
+          onGround: false,
+          coyote: 0,
+          jumpBuffer: 0,
+          facing: 1,
+          slip: 0,
+          invuln: 0,
+          landedHard: 0,
+          walkCycle: 0,
+          onSegment: null,
+        };
+      }
+
+      function flashFade() {
+        fade.style.opacity = '0.6';
+        requestAnimationFrame(() => requestAnimationFrame(() => { fade.style.opacity = '0'; }));
+      }
+      function showToast(text) {
+        toastEl.textContent = text;
+        toastEl.classList.add('show');
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => toastEl.classList.remove('show'), 1800);
+      }
+      function formatBest(id) {
+        const best = save.best[id];
+        return best ? `${best.time.toFixed(1)}s • ${best.stars}★` : '—';
+      }
+      function setScreen(html) { screen.innerHTML = html; }
+
+      function openMenu() {
+        state.inLevel = false;
+        state.paused = false;
+        hud.classList.remove('show');
+        const totalStars = Object.values(save.best).reduce((n, v) => n + (v.stars || 0), 0);
+        setScreen(`
+          <div class="panel">
+            <div class="hero">
+              <div class="card">
+                <h1>Concrete <span class="accent">Floor</span></h1>
+                <p class="subtitle">A momentum platformer with themed levels, stable mechanics, and now an infinite procedural mode. Conveyors, jump pads, crumble tiles, and slick concrete all share the same collision rules so the gameplay stays predictable.</p>
+                <div class="buttonRow">
+                  <button class="primary" id="playNowBtn">Play</button>
+                  <button class="secondary" id="levelsBtn">Level Select</button>
+                  <button class="success" id="infiniteBtn">Infinite Mode</button>
+                  <button class="secondary" id="resumeBtn">Resume Save</button>
+                  <button class="secondary" id="howBtn">How to Play</button>
+                  <button class="warn" id="resetBtn">Reset Save</button>
+                </div>
+                <div class="tips">
+                  <div class="tip">Use <span class="kbd">A</span> / <span class="kbd">D</span> or <span class="kbd">←</span> / <span class="kbd">→</span> to move.</div>
+                  <div class="tip">Use <span class="kbd">W</span>, <span class="kbd">↑</span>, or <span class="kbd">Space</span> to jump.</div>
+                  <div class="tip">Infinite Mode keeps building new chunks in front of you, with a different layout each run.</div>
+                </div>
+              </div>
+              <div class="card">
+                <h2>Run Record</h2>
+                <div class="stats">
+                  <div class="stat"><div class="label">Levels Unlocked</div><div class="value">${save.unlocked} / ${levels.length - 1}</div></div>
+                  <div class="stat"><div class="label">Total Stars</div><div class="value">${totalStars} / ${(levels.length - 1) * 3}</div></div>
+                </div>
+                <div class="stats" style="margin-top:12px;">
+                  <div class="stat"><div class="label">Best Level 1</div><div class="value">${formatBest(1)}</div></div>
+                  <div class="stat"><div class="label">Best Infinite</div><div class="value">${save.best[999] ? save.best[999].time.toFixed(1) + 's' : '—'}</div></div>
+                </div>
+              </div>
+            </div>
+          </div>`);
+        document.getElementById('playNowBtn').onclick = () => startLevel(1);
+        document.getElementById('levelsBtn').onclick = openLevelSelect;
+        document.getElementById('infiniteBtn').onclick = startInfiniteMode;
+        document.getElementById('resumeBtn').onclick = () => {
+          const run = loadRunState();
+          if (!run) {
+            showToast('No saved run found');
+            return;
+          }
+          restoreRunState(run);
+        };
+        document.getElementById('howBtn').onclick = openHowTo;
+        document.getElementById('resetBtn').onclick = () => {
+          localStorage.removeItem(STORAGE_KEY);
+          save.unlocked = 1;
+          save.best = {};
+          openMenu();
+          showToast('Save reset.');
+        };
+      }
+
+      function openHowTo() {
+        setScreen(`
+          <div class="panel" style="max-width:760px;">
+            <div class="card">
+              <h2>How to Play</h2>
+              <p class="subtitle">This version keeps the collision model simple on purpose: only visible top surfaces are solid.</p>
+              <div class="tips">
+                <div class="tip"><strong>Slick concrete</strong> lowers friction, so you slide farther.</div>
+                <div class="tip"><strong>Conveyors</strong> add horizontal speed while you stand on them.</div>
+                <div class="tip"><strong>Jump pads</strong> add a stronger vertical launch.</div>
+                <div class="tip"><strong>Crumble tiles</strong> wait briefly, then disappear and later reset after you respawn or restart.</div>
+                <div class="tip"><strong>Fairness rule</strong>: gaps stay within the tuned jump range, even in the harder levels.</div>
+              </div>
+              <div class="buttonRow" style="margin-top:16px;">
+                <button class="primary" id="howBackBtn">Back</button>
+                <button class="secondary" id="howLevelsBtn">Level Select</button>
+              </div>
+            </div>
+          </div>`);
+        document.getElementById('howBackBtn').onclick = openMenu;
+        document.getElementById('howLevelsBtn').onclick = openLevelSelect;
+      }
+
+      function openLevelSelect() {
+        setScreen(`
+          <div class="panel">
+            <div class="card">
+              <h2>Level Select</h2>
+              <p class="subtitle">Each level has its own look and a mechanic focus.</p>
+              <div class="levelGrid">
+                ${levels.filter(lvl => !lvl.infinite).map((lvl, i) => {
+                  const unlocked = save.unlocked >= i + 1;
+                  const best = save.best[lvl.id];
+                  return `<div class="levelCard ${unlocked ? '' : 'locked'}" data-level="${i + 1}">
+                    <div class="row" style="justify-content:space-between;align-items:flex-start;">
+                      <div><h3>${i + 1}. ${lvl.name}</h3><p class="mini" style="margin-top:8px;">${lvl.subtitle}</p></div>
+                      <div class="pill">${lvl.mechanicLabel}</div>
+                    </div>
+                    <div class="stats" style="margin-top:14px;">
+                      <div class="stat"><div class="label">Target Time</div><div class="value">${lvl.targetTime}s</div></div>
+                      <div class="stat"><div class="label">Best</div><div class="value">${best ? best.time.toFixed(1) + 's' : '—'}</div></div>
+                    </div>
+                  </div>`;
+                }).join('')}
+              </div>
+              <div class="buttonRow" style="margin-top:18px;"><button class="primary" id="levelsBackBtn">Back</button></div>
+            </div>
+          </div>`);
+        document.querySelectorAll('.levelCard').forEach(card => {
+          card.onclick = () => {
+            const idx = Number(card.dataset.level);
+            if (idx <= save.unlocked) startLevel(idx);
+            else showToast('Finish the earlier levels first.');
+          };
+        });
+        document.getElementById('levelsBackBtn').onclick = openMenu;
+      }
+
+      function openPauseMenu() {
+        setScreen(`
+          <div class="panel" style="max-width:560px;">
+            <div class="card">
+              <h2>Paused</h2>
+              <p class="subtitle">The floor is still there when you come back.</p>
+              <div class="buttonRow">
+                <button class="primary" id="resumeBtn">Resume</button>
+                <button class="secondary" id="restartPauseBtn">Restart Level</button>
+                <button class="secondary" id="pauseLevelsBtn">Level Select</button>
+                <button class="warn" id="pauseMenuBtn">Main Menu</button>
+              </div>
+            </div>
+          </div>`);
+        document.getElementById('resumeBtn').onclick = togglePause;
+        document.getElementById('restartPauseBtn').onclick = () => startLevel(state.levelIndex + 1);
+        document.getElementById('pauseLevelsBtn').onclick = openLevelSelect;
+        document.getElementById('pauseMenuBtn').onclick = openMenu;
+      }
+
+      function startLevel(index1) {
+        const src = levels[index1 - 1];
+        if (!src) return;
+        state.levelIndex = index1 - 1;
+        state.level = cloneLevel(src);
+        state.player = createPlayer(state.level.start.x, state.level.start.y);
+        state.inLevel = true;
+        state.paused = false;
+        state.complete = false;
+        state.oneLife = false;
+        state.cameraX = 0;
+        state.levelTime = 0;
+        state.falls = 0;
+        state.starsCollected = 0;
+        state.respawnX = state.level.start.x;
+        state.respawnY = state.level.start.y;
+        state.particles = [];
+        state.confetti = [];
+        screen.innerHTML = '';
+        hud.classList.add('show');
+        updateHud();
+        flashFade();
+        saveRunState();
+        showToast(state.level.name);
+      }
+
+      function restoreRunState(run) {
+        state.levelIndex = run.levelIndex;
+        state.level = run.level;
+        state.player = run.player;
+        state.inLevel = true;
+        state.paused = false;
+        state.complete = false;
+        state.oneLife = !!run.oneLife;
+        state.cameraX = 0;
+        state.levelTime = run.levelTime || 0;
+        state.falls = run.falls || 0;
+        state.starsCollected = run.starsCollected || 0;
+        state.respawnX = run.respawnX || state.level.start.x;
+        state.respawnY = run.respawnY || state.level.start.y;
+        state.particles = [];
+        state.confetti = [];
+        screen.innerHTML = '';
+        hud.classList.add('show');
+        updateHud();
+        showToast(`Resumed ${state.level.name}`);
+      }
+
+      function startInfiniteMode() {
+        startLevel(8);
+        state.level.id = 999;
+        state.level.name = 'Infinite Yard';
+        state.level.mechanicLabel = 'Infinite';
+        state.level.theme = 'endless';
+        state.level.targetTime = 0;
+        state.level.infinite = true;
+        state.oneLife = true;
+        saveRunState();
+        showToast('Infinite Mode - one life');
+      }
+
+      function togglePause() {
+        if (!state.inLevel || state.complete) return;
+        state.paused = !state.paused;
+        if (state.paused) openPauseMenu();
+        else screen.innerHTML = '';
+      }
+
+      pauseBtn.onclick = togglePause;
+      restartBtn.onclick = () => state.inLevel && startLevel(state.levelIndex + 1);
+      menuBtn.onclick = openMenu;
+
+      function updateHud() {
+        if (!state.level || !state.player) return;
+        hudLevel.textContent = `${state.levelIndex + 1}. ${state.level.name}`;
+        hudTimer.textContent = `Time: ${state.levelTime.toFixed(1)}s`;
+        hudFalls.textContent = `Falls: ${state.falls}`;
+        hudStars.textContent = `Stars: ${state.starsCollected} / ${state.level.stars.length}`;
+        const s = state.player.slip;
+        hudGrip.textContent = s < 0.18 ? 'Grip: Stable' : s < 0.55 ? 'Grip: Slippery' : 'Grip: Very slick';
+        hudMechanic.textContent = `Mechanic: ${state.oneLife ? 'One Life' : state.level.mechanicLabel}`;
+      }
+
+      function showComplete() {
+        const lvl = state.level;
+        const prev = save.best[lvl.id];
+        save.best[lvl.id] = {
+          time: prev ? Math.min(prev.time, state.levelTime) : state.levelTime,
+          stars: Math.max(prev ? prev.stars : 0, state.starsCollected)
+        };
+        if (!lvl.infinite) save.unlocked = Math.max(save.unlocked, Math.min(levels.length - 1, state.levelIndex + 2));
+        storeSave();
+        setScreen(`
+          <div class="panel" style="max-width:680px;">
+            <div class="card">
+              <h2>Level Complete</h2>
+              <p class="subtitle">You crossed the concrete.</p>
+              <div class="stats">
+                <div class="stat"><div class="label">Finish Time</div><div class="value">${state.levelTime.toFixed(2)}s</div></div>
+                <div class="stat"><div class="label">Stars</div><div class="value">${state.starsCollected} / ${state.level.stars.length}</div></div>
+                <div class="stat"><div class="label">Falls</div><div class="value">${state.falls}</div></div>
+                <div class="stat"><div class="label">Mechanic</div><div class="value">${state.level.mechanicLabel}</div></div>
+              </div>
+              <div class="buttonRow" style="margin-top:18px;">
+                <button class="primary" id="nextBtn">${state.levelIndex < levels.length - 2 ? 'Next Level' : 'Play Again'}</button>
+                <button class="secondary" id="replayBtn">Replay</button>
+                <button class="secondary" id="doneLevelsBtn">Level Select</button>
+                <button class="warn" id="doneMenuBtn">Menu</button>
+              </div>
+            </div>
+          </div>`);
+        document.getElementById('nextBtn').onclick = () => state.levelIndex < levels.length - 2 ? startLevel(state.levelIndex + 2) : startLevel(1);
+        document.getElementById('replayBtn').onclick = () => startLevel(state.levelIndex + 1);
+        document.getElementById('doneLevelsBtn').onclick = openLevelSelect;
+        document.getElementById('doneMenuBtn').onclick = () => {
+          clearRunState();
+          openMenu();
+        };
+      }
+
+      function burstParticles(x, y, count, color) {
+        for (let i = 0; i < count; i++) {
+          state.particles.push({ x, y, vx: rand(-180, 180), vy: rand(-260, -60), size: rand(3, 6), life: rand(0.4, 0.8), maxLife: 0.8, color });
+        }
+      }
+      function burstConfetti(x, y, count) {
+        for (let i = 0; i < count; i++) {
+          state.confetti.push({ x, y, vx: rand(-260, 260), vy: rand(-420, -120), rot: rand(0, Math.PI * 2), vr: rand(-8, 8), size: rand(4, 9), hue: rand(0, 360), life: rand(1.2, 2.4) });
+        }
+      }
+
+      function getGroundInfoAt(level, x) {
+        for (let i = 0; i < level.segments.length; i++) {
+          const s = level.segments[i];
+          if (x >= s.x && x <= s.x + s.w) {
+            if (s.crumble && s.crumble.falling) return null;
+            return { y: s.y, segment: s, index: i };
+          }
+        }
+        return null;
+      }
+
+      function getStableGroundInfo(level, player) {
+        const leftInfo = getGroundInfoAt(level, player.x + 7);
+        const rightInfo = getGroundInfoAt(level, player.x + player.w - 7);
+        if (!leftInfo || !rightInfo || leftInfo.segment !== rightInfo.segment) return null;
+        return leftInfo;
+      }
+      function getSlipAt(level, x, footY) {
+        let slip = 0;
+        for (const z of level.slickZones) {
+          if (x >= z.x && x <= z.x + z.w && Math.abs(footY - z.y) < 24) slip = Math.max(slip, z.slip);
+        }
+        return slip;
+      }
+
+      function updateMechanics(dt) {
+        for (const s of state.level.segments) {
+          if (!s.crumble) continue;
+          const c = s.crumble;
+          if (c.triggered && !c.falling) {
+            c.t += dt;
+            if (c.t >= c.timer) {
+              c.falling = true;
+              c.restore = 9999;
+            }
+          }
+        }
+      }
+
+      function update(dt) {
+        if (!state.inLevel || state.paused || state.complete || !state.level || !state.player) return;
+        const p = state.player;
+        const level = state.level;
+
+        updateMechanics(dt);
+
+        state.levelTime += dt;
+        p.invuln = Math.max(0, p.invuln - dt);
+        p.landedHard = Math.max(0, p.landedHard - dt);
+        p.jumpBuffer = Math.max(0, p.jumpBuffer - dt);
+        if (input.justJump) p.jumpBuffer = 0.14;
+
+        const move = (input.left ? -1 : 0) + (input.right ? 1 : 0);
+        if (move !== 0) p.facing = move;
+
+        const footY = p.y + p.h;
+        const slipNow = getSlipAt(level, p.x + p.w / 2, footY);
+        p.slip = lerp(p.slip, slipNow, 0.18);
+
+        const accelGround = lerp(1650, 920, p.slip);
+        const accelAir = 900;
+        const friction = lerp(2300, 340, p.slip);
+        const maxSpeed = lerp(330, 460, p.slip);
+
+        const supportBefore = getStableGroundInfo(level, p);
+        const groundedBefore = !!supportBefore && Math.abs((p.y + p.h) - supportBefore.y) <= 3 && p.vy >= 0;
+        p.onGround = groundedBefore;
+        p.onSegment = groundedBefore ? supportBefore.segment : null;
+        if (groundedBefore) {
+          p.y = supportBefore.y - p.h;
+          p.vy = 0;
+        }
+
+        if (move !== 0) p.vx += move * (p.onGround ? accelGround : accelAir) * dt;
+        else if (p.onGround) {
+          if (p.vx > 0) p.vx = Math.max(0, p.vx - friction * dt);
+          if (p.vx < 0) p.vx = Math.min(0, p.vx + friction * dt);
+        }
+
+        if (p.onGround && p.onSegment && p.onSegment.conveyor) {
+          p.vx += p.onSegment.conveyor * dt;
+        }
+
+        p.vx = clamp(p.vx, -maxSpeed - 140, maxSpeed + 140);
+
+        if (p.onGround) p.walkCycle += Math.abs(p.vx) * dt * 0.05;
+        else p.walkCycle *= 0.985;
+
+        if (p.onGround) p.coyote = 0.11;
+        else p.coyote = Math.max(0, p.coyote - dt);
+
+        if (p.jumpBuffer > 0 && p.coyote > 0) {
+          p.vy = -650;
+          p.onGround = false;
+          p.coyote = 0;
+          p.jumpBuffer = 0;
+          burstParticles(p.x + p.w / 2, p.y + p.h, 8, 'rgba(56,189,248,0.85)');
+        }
+
+        p.vy += GRAVITY * dt;
+        if (!input.jump && p.vy < -180) p.vy += 1600 * dt;
+        p.vy = clamp(p.vy, -980, 1300);
+
+        const prevY = p.y;
+        p.x += p.vx * dt;
+        p.y += p.vy * dt;
+        p.onGround = false;
+        p.onSegment = null;
+
+        const landingInfo = getStableGroundInfo(level, p);
+        if (landingInfo) {
+          const groundY = landingInfo.y;
+          const prevBottom = prevY + p.h;
+          const currBottom = p.y + p.h;
+          const closeEnough = Math.abs(currBottom - groundY) <= 4 && p.vy >= 0;
+          const crossedDown = p.vy >= 0 && prevBottom <= groundY && currBottom >= groundY;
+          if (crossedDown || closeEnough) {
+            p.y = groundY - p.h;
+            if (p.vy > 500) p.landedHard = 0.25;
+            p.vy = 0;
+            p.onGround = true;
+            p.onSegment = landingInfo.segment;
+          }
+        }
+
+        if (p.onGround && p.onSegment && p.onSegment.conveyor) {
+          p.x += p.onSegment.conveyor * dt * 0.35;
+        }
+
+        if (p.onGround && p.onSegment && p.onSegment.jumpPad) {
+          const jp = p.onSegment.jumpPad;
+          const center = p.x + p.w / 2;
+          if (center >= jp.x && center <= jp.x + jp.w && !input.jump) {
+            p.vy = -jp.boost;
+            p.onGround = false;
+            burstParticles(center, p.y + p.h, 14, 'rgba(249,115,22,0.9)');
+          }
+        }
+
+        if (p.onGround && p.onSegment && p.onSegment.crumble) {
+          const c = p.onSegment.crumble;
+          const center = p.x + p.w / 2;
+          if (center >= c.x && center <= c.x + c.w && !c.triggered) {
+            c.triggered = true;
+            c.t = 0;
+            showToast('Move! The slab is cracking.');
+          }
+        }
+
+        if (p.x < 0) { p.x = 0; p.vx = 0; }
+        if (p.x + p.w > level.worldWidth) { p.x = level.worldWidth - p.w; p.vx = 0; }
+        if (p.y > BASE_H + 220) {
+          if (state.oneLife) {
+            endInfiniteRun();
+            return;
+          }
+          respawn();
+        }
+
+        for (const checkpoint of level.checkpoints) {
+          if (!checkpoint.hit && Math.abs((p.x + p.w / 2) - checkpoint.x) < 30 && Math.abs((p.y + p.h / 2) - checkpoint.y) < 80) {
+            checkpoint.hit = true;
+            if (!state.oneLife) {
+              state.respawnX = checkpoint.x - 18;
+              state.respawnY = checkpoint.y - 2;
+            }
+            burstParticles(checkpoint.x, checkpoint.y + 6, 16, 'rgba(34,197,94,0.9)');
+            showToast('Checkpoint reached');
+          }
+        }
+        for (const s of level.stars) {
+          if (!s.collected && Math.hypot((p.x + p.w / 2) - s.x, (p.y + p.h / 2) - s.y) < 28) {
+            s.collected = true;
+            state.starsCollected += 1;
+            burstParticles(s.x, s.y, 16, 'rgba(250,204,21,0.95)');
+            showToast('Star collected');
+          }
+        }
+        if (level.infinite) {
+          if (p.x > level.generatedUntil - 1200) generateInfiniteChunk(level);
+        } else if (p.x + p.w > level.finish.x && p.x < level.finish.x + level.finish.w && p.y + p.h > level.finish.y) {
+          state.complete = true;
+          burstConfetti(p.x, p.y, 42);
+          clearRunState();
+          showToast('Level clear!');
+          showComplete();
+        }
+
+        if ((Math.floor(state.levelTime * 2) !== Math.floor((state.levelTime - dt) * 2)) || input.justJump) {
+          saveRunState();
+        }
+
+        state.cameraX = clamp(lerp(state.cameraX, p.x - window.innerWidth * 0.34, 0.08), 0, Math.max(0, level.worldWidth - window.innerWidth));
+        updateHud();
+      }
+
+      function respawn() {
+        const p = state.player;
+        state.falls += 1;
+        p.x = state.respawnX;
+        p.y = state.respawnY;
+        p.vx = 0;
+        p.vy = 0;
+        p.onGround = false;
+        p.onSegment = null;
+        p.coyote = 0;
+        p.jumpBuffer = 0;
+        p.invuln = 0.8;
+        p.landedHard = 0.5;
+        for (const s of state.level.segments) {
+          if (s.crumble) {
+            s.crumble.triggered = false;
+            s.crumble.falling = false;
+            s.crumble.t = 0;
+          }
+        }
+        burstParticles(p.x, p.y + p.h, 10, 'rgba(248,250,252,0.8)');
+        saveRunState();
+        showToast('Respawned at checkpoint');
+      }
+
+      function endInfiniteRun() {
+        state.complete = true;
+        const prev = save.best[999];
+        save.best[999] = {
+          time: prev ? Math.max(prev.time, state.levelTime) : state.levelTime,
+          stars: Math.max(prev ? prev.stars : 0, state.starsCollected)
+        };
+        storeSave();
+        clearRunState();
+        setScreen(`
+          <div class="panel" style="max-width:680px;">
+            <div class="card">
+              <h2>Infinite Run Over</h2>
+              <p class="subtitle">One fall and the yard takes you.</p>
+              <div class="stats">
+                <div class="stat"><div class="label">Survival Time</div><div class="value">${state.levelTime.toFixed(2)}s</div></div>
+                <div class="stat"><div class="label">Stars</div><div class="value">${state.starsCollected}</div></div>
+                <div class="stat"><div class="label">Best Time</div><div class="value">${save.best[999].time.toFixed(2)}s</div></div>
+                <div class="stat"><div class="label">Mode</div><div class="value">One Life</div></div>
+              </div>
+              <div class="buttonRow" style="margin-top:18px;">
+                <button class="primary" id="retryInfiniteBtn">Retry Infinite</button>
+                <button class="secondary" id="infMenuBtn">Menu</button>
+              </div>
+            </div>
+          </div>`);
+        document.getElementById('retryInfiniteBtn').onclick = startInfiniteMode;
+        document.getElementById('infMenuBtn').onclick = openMenu;
+      }
+
+      function updateEffects(dt) {
+        for (let i = state.particles.length - 1; i >= 0; i--) {
+          const p = state.particles[i];
+          p.life -= dt;
+          p.vy += 640 * dt;
+          p.x += p.vx * dt;
+          p.y += p.vy * dt;
+          if (p.life <= 0) state.particles.splice(i, 1);
+        }
+        for (let i = state.confetti.length - 1; i >= 0; i--) {
+          const c = state.confetti[i];
+          c.life -= dt;
+          c.vy += 740 * dt;
+          c.x += c.vx * dt;
+          c.y += c.vy * dt;
+          c.rot += c.vr * dt;
+          if (c.life <= 0) state.confetti.splice(i, 1);
+        }
+      }
+
+      function draw() {
+        const w = window.innerWidth;
+        const h = window.innerHeight;
+        drawBackground(state.level ? state.level.theme : 'training', w, h);
+        drawWorldGrid(w, h);
+        if (!state.level) return;
+        const level = state.level;
+        for (const g of level.segments) drawGround(g);
+        for (const z of level.slickZones) drawSlick(z);
+        for (const c of level.checkpoints) drawCheckpoint(c);
+        for (const s of level.stars) if (!s.collected) drawStar(s.x, s.y);
+        drawFinish(level.finish);
+        for (const s of level.signs) drawSign(s);
+        for (const p of state.particles) drawParticle(p);
+        for (const c of state.confetti) drawConfetti(c);
+        if (state.player) drawPlayer(state.player);
+      }
+
+      function worldToScreenX(x) { return x - state.cameraX; }
+
+      function drawBackground(theme, w, h) {
+        ctx.clearRect(0, 0, w, h);
+        let top = '#64748b', mid = '#475569', bot = '#334155';
+        if (theme === 'warehouse') { top = '#7c8aa0'; mid = '#55677d'; bot = '#2d3748'; }
+        if (theme === 'factory') { top = '#6b7280'; mid = '#4b5563'; bot = '#1f2937'; }
+        if (theme === 'loading') { top = '#8b7b6b'; mid = '#5b6474'; bot = '#2b3545'; }
+        if (theme === 'night') { top = '#312e81'; mid = '#334155'; bot = '#111827'; }
+        if (theme === 'skybridge') { top = '#60a5fa'; mid = '#4f46e5'; bot = '#1e3a8a'; }
+        if (theme === 'boiler') { top = '#7c2d12'; mid = '#5b2110'; bot = '#1f2937'; }
+        if (theme === 'endless') { top = '#0f766e'; mid = '#155e75'; bot = '#1f2937'; }
+        const sky = ctx.createLinearGradient(0, 0, 0, h);
+        sky.addColorStop(0, top);
+        sky.addColorStop(0.58, mid);
+        sky.addColorStop(1, bot);
+        ctx.fillStyle = sky;
+        ctx.fillRect(0, 0, w, h);
+
+        const cx = state.cameraX;
+        ctx.save();
+        for (let i = 0; i < 7; i++) {
+          const depth = 0.1 + i * 0.06;
+          const offset = -(cx * depth) % (w + 220);
+          const y = 145 + i * 40;
+          ctx.fillStyle = `rgba(15,23,42,${0.08 + i * 0.025})`;
+          for (let x = offset - 240; x < w + 240; x += 260) {
+            const hh = h - y;
+            ctx.fillRect(x, y, 180, hh);
+            if (theme === 'factory' || theme === 'warehouse' || theme === 'boiler') {
+              ctx.fillRect(x + 30, y - 40, 24, 40);
+              ctx.fillRect(x + 110, y - 60, 18, 60);
+            }
+            if (theme === 'night') {
+              ctx.fillRect(x + 70, y - 90, 14, 90);
+            }
+            if (theme === 'skybridge') {
+              ctx.fillRect(x + 10, y + 30, 160, 8);
+            }
+            if (theme === 'endless') {
+              ctx.beginPath();
+              ctx.arc(x + 60, y - 20, 8, 0, Math.PI * 2);
+              ctx.arc(x + 120, y - 40, 10, 0, Math.PI * 2);
+              ctx.fill();
+            }
+          }
+        }
+        if (theme === 'night') {
+          ctx.fillStyle = 'rgba(255,255,210,0.8)';
+          ctx.beginPath();
+          ctx.arc(w - 130, 90, 30, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        if (theme === 'skybridge') {
+          ctx.strokeStyle = 'rgba(255,255,255,0.18)';
+          for (let x = -state.cameraX % 240; x < w + 240; x += 240) {
+            ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x + 50, 160); ctx.stroke();
+          }
+        }
+        ctx.restore();
+      }
+
+      function drawWorldGrid(w, h) {
+        const grid = 48;
+        const offset = -state.cameraX % grid;
+        ctx.save();
+        ctx.globalAlpha = 0.14;
+        ctx.strokeStyle = 'rgba(255,255,255,0.12)';
+        for (let x = offset; x < w; x += grid) {
+          ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, h); ctx.stroke();
+        }
+        for (let y = 0; y < h; y += grid) {
+          ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke();
+        }
+        ctx.restore();
+      }
+
+      function drawGround(g) {
+        if (g.crumble && g.crumble.falling) {
+          const x = worldToScreenX(g.x);
+          drawGapShadow(x, g.y, g.w);
+          return;
+        }
+        const x = worldToScreenX(g.x);
+        const y = g.y;
+        const grd = ctx.createLinearGradient(x, y, x, y + g.h);
+        grd.addColorStop(0, '#cbd5e1');
+        grd.addColorStop(0.08, '#94a3b8');
+        grd.addColorStop(1, '#64748b');
+        ctx.fillStyle = grd;
+        roundRect(x, y, g.w, g.h, 8, true);
+        ctx.strokeStyle = 'rgba(255,255,255,0.14)';
+        ctx.strokeRect(x + 0.5, y + 0.5, g.w - 1, g.h - 1);
+        ctx.globalAlpha = 0.14;
+        for (let i = 0; i < g.w; i += 18) {
+          ctx.fillStyle = i % 36 === 0 ? 'rgba(255,255,255,0.16)' : 'rgba(0,0,0,0.12)';
+          ctx.fillRect(x + i, y + 12, 9, 4);
+        }
+        ctx.globalAlpha = 1;
+
+        if (g.conveyor) {
+          ctx.fillStyle = 'rgba(16,185,129,0.18)';
+          ctx.fillRect(x, y - 6, g.w, 18);
+          ctx.strokeStyle = 'rgba(16,185,129,0.7)';
+          for (let i = 16; i < g.w; i += 34) {
+            ctx.beginPath();
+            if (g.conveyor > 0) {
+              ctx.moveTo(x + i - 10, y + 3); ctx.lineTo(x + i + 4, y + 3); ctx.lineTo(x + i - 2, y - 3);
+            } else {
+              ctx.moveTo(x + i + 10, y + 3); ctx.lineTo(x + i - 4, y + 3); ctx.lineTo(x + i + 2, y - 3);
+            }
+            ctx.stroke();
+          }
+        }
+
+        if (g.jumpPad) {
+          const jp = g.jumpPad;
+          const px = worldToScreenX(jp.x);
+          ctx.fillStyle = 'rgba(249,115,22,0.9)';
+          ctx.fillRect(px, y - 10, jp.w, 10);
+          ctx.strokeStyle = 'rgba(255,255,255,0.35)';
+          ctx.strokeRect(px + 0.5, y - 9.5, jp.w - 1, 9);
+        }
+
+        if (g.crumble) {
+          const c = g.crumble;
+          const cx = worldToScreenX(c.x);
+          ctx.fillStyle = c.triggered ? 'rgba(239,68,68,0.22)' : 'rgba(245,158,11,0.18)';
+          ctx.fillRect(cx, y - 2, c.w, 12);
+          ctx.strokeStyle = 'rgba(255,255,255,0.28)';
+          ctx.strokeRect(cx + 0.5, y - 1.5, c.w - 1, 11);
+          ctx.strokeStyle = 'rgba(15,23,42,0.45)';
+          ctx.beginPath();
+          ctx.moveTo(cx + 8, y + 2); ctx.lineTo(cx + 20, y + 7); ctx.lineTo(cx + 35, y + 1); ctx.lineTo(cx + 50, y + 8); ctx.stroke();
+        }
+      }
+
+      function drawGapShadow(x, y, w) {
+        const grd = ctx.createLinearGradient(x, y, x, y + 100);
+        grd.addColorStop(0, 'rgba(2,6,23,0.2)');
+        grd.addColorStop(1, 'rgba(2,6,23,0.9)');
+        ctx.fillStyle = grd;
+        ctx.fillRect(x, y, w, window.innerHeight - y);
+      }
+
+      function drawSlick(z) {
+        const x = worldToScreenX(z.x);
+        const a = 0.24 + z.slip * 0.32;
+        const grd = ctx.createLinearGradient(x, z.y, x, z.y + z.h);
+        grd.addColorStop(0, `rgba(125,211,252,${a + 0.18})`);
+        grd.addColorStop(1, `rgba(59,130,246,${a})`);
+        ctx.fillStyle = grd;
+        roundRect(x, z.y, z.w, z.h, 8, true);
+        ctx.strokeStyle = `rgba(224,242,254,${0.28 + z.slip * 0.35})`;
+        ctx.strokeRect(x + 0.5, z.y + 0.5, z.w - 1, z.h - 1);
+        ctx.fillStyle = 'rgba(255,255,255,0.75)';
+        ctx.font = '12px Inter, sans-serif';
+        ctx.fillText(z.label, x + 8, z.y - 8);
+      }
+
+      function drawCheckpoint(c) {
+        const x = worldToScreenX(c.x);
+        const active = Math.abs(state.respawnX - (c.x - 18)) < 4;
+        ctx.strokeStyle = active ? 'rgba(34,197,94,0.95)' : 'rgba(148,163,184,0.72)';
+        ctx.lineWidth = 4;
+        ctx.beginPath(); ctx.moveTo(x, c.y + 66); ctx.lineTo(x, c.y - 16); ctx.stroke();
+        ctx.fillStyle = active ? 'rgba(34,197,94,0.95)' : 'rgba(100,116,139,0.95)';
+        ctx.beginPath(); ctx.moveTo(x, c.y - 12); ctx.lineTo(x + 38, c.y + 4); ctx.lineTo(x, c.y + 20); ctx.closePath(); ctx.fill();
+      }
+
+      function drawStar(x, y) {
+        const sx = worldToScreenX(x);
+        const r = 16;
+        ctx.save();
+        ctx.translate(sx, y + Math.sin(performance.now() * 0.004 + x * 0.02) * 4);
+        ctx.rotate(performance.now() * 0.0015);
+        ctx.fillStyle = '#facc15';
+        ctx.strokeStyle = 'rgba(255,255,255,0.35)';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        for (let i = 0; i < 10; i++) {
+          const ang = -Math.PI / 2 + i * Math.PI / 5;
+          const rr = i % 2 === 0 ? r : r * 0.45;
+          const px = Math.cos(ang) * rr;
+          const py = Math.sin(ang) * rr;
+          if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+        }
+        ctx.closePath(); ctx.fill(); ctx.stroke();
+        ctx.restore();
+      }
+
+      function drawFinish(f) {
+        const x = worldToScreenX(f.x);
+        ctx.fillStyle = '#f8fafc';
+        ctx.fillRect(x + 6, f.y, 8, f.h);
+        for (let yy = 0; yy < f.h; yy += 22) {
+          ctx.fillStyle = yy % 44 === 0 ? '#0f172a' : '#f8fafc';
+          ctx.fillRect(x + 14, f.y + yy, f.w - 14, 22);
+        }
+        ctx.strokeStyle = 'rgba(255,255,255,0.36)';
+        ctx.strokeRect(x, f.y, f.w, f.h);
+      }
+
+      function drawSign(s) {
+        const x = worldToScreenX(s.x);
+        ctx.fillStyle = 'rgba(15,23,42,0.95)';
+        roundRect(x, s.y, 220, 48, 10, true);
+        ctx.fillStyle = 'rgba(226,232,240,0.95)';
+        ctx.font = '12px Inter, sans-serif';
+        wrapText(s.text, x + 10, s.y + 18, 200, 14);
+      }
+
+      function drawPlayer(p) {
+        const x = worldToScreenX(p.x);
+        const y = p.y;
+        const lean = clamp(p.vx / 420, -1, 1) * 0.16;
+        const squash = p.onGround ? 1 - p.landedHard * 0.12 : 1 + clamp(p.vy / 1400, -0.1, 0.08);
+        const walk = p.onGround ? p.walkCycle : 0;
+        const armSwing = Math.sin(walk) * Math.min(1, Math.abs(p.vx) / 220) * 10;
+        const legSwing = Math.sin(walk) * Math.min(1, Math.abs(p.vx) / 220) * 12;
+        const bob = p.onGround ? Math.abs(Math.sin(walk)) * Math.min(4, Math.abs(p.vx) * 0.012) : 0;
+        ctx.save();
+        ctx.translate(x + p.w / 2, y + p.h / 2 + bob);
+        ctx.rotate(lean);
+        ctx.scale(1, squash);
+        if (p.invuln > 0 && Math.floor(p.invuln * 18) % 2 === 0) ctx.globalAlpha = 0.45;
+        if (p.slip > 0.2 && p.onGround) {
+          ctx.fillStyle = 'rgba(125,211,252,0.16)';
+          ctx.beginPath();
+          ctx.ellipse(0, p.h / 2 - 2, 22 + p.slip * 18, 8, 0, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.strokeStyle = '#0f172a';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.moveTo(-8, -2); ctx.lineTo(-12 * p.facing - armSwing * p.facing * 0.5, 14 + armSwing * 0.2);
+        ctx.moveTo(8, -2); ctx.lineTo(12 * p.facing + armSwing * p.facing * 0.5, 14 - armSwing * 0.2);
+        ctx.moveTo(-6, p.h / 2 - 4); ctx.lineTo(-8 * p.facing - legSwing * p.facing * 0.55, p.h / 2 + 12 - Math.abs(legSwing) * 0.08);
+        ctx.moveTo(6, p.h / 2 - 4); ctx.lineTo(8 * p.facing + legSwing * p.facing * 0.55, p.h / 2 + 12 - Math.abs(legSwing) * 0.08);
+        ctx.stroke();
+        ctx.fillStyle = '#1d4ed8';
+        roundRect(-p.w / 2, -p.h / 2 + 10, p.w, p.h - 10, 10, true);
+        ctx.fillStyle = '#f8fafc';
+        ctx.beginPath(); ctx.arc(0, -p.h / 2 + 9, 13, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#0f172a';
+        ctx.beginPath(); ctx.arc(4 * p.facing, -p.h / 2 + 8, 2.3, 0, Math.PI * 2); ctx.fill();
+        ctx.restore();
+      }
+
+      function drawParticle(p) {
+        ctx.save();
+        ctx.globalAlpha = Math.max(0, p.life / p.maxLife);
+        ctx.fillStyle = p.color;
+        ctx.beginPath(); ctx.arc(worldToScreenX(p.x), p.y, p.size, 0, Math.PI * 2); ctx.fill();
+        ctx.restore();
+      }
+      function drawConfetti(c) {
+        ctx.save();
+        ctx.translate(worldToScreenX(c.x), c.y);
+        ctx.rotate(c.rot);
+        ctx.fillStyle = `hsl(${c.hue} 90% 60%)`;
+        ctx.globalAlpha = clamp(c.life, 0, 1);
+        ctx.fillRect(-c.size / 2, -c.size / 2, c.size, c.size * 0.7);
+        ctx.restore();
+      }
+
+      function wrapText(text, x, y, maxWidth, lineHeight) {
+        const words = text.split(' ');
+        let line = '';
+        for (let i = 0; i < words.length; i++) {
+          const test = line + words[i] + ' ';
+          if (ctx.measureText(test).width > maxWidth && i > 0) {
+            ctx.fillText(line, x, y);
+            line = words[i] + ' ';
+            y += lineHeight;
+          } else line = test;
+        }
+        ctx.fillText(line, x, y);
+      }
+
+      function roundRect(x, y, w, h, r, fill) {
+        const rr = Math.min(r, w / 2, h / 2);
+        ctx.beginPath();
+        ctx.moveTo(x + rr, y);
+        ctx.arcTo(x + w, y, x + w, y + h, rr);
+        ctx.arcTo(x + w, y + h, x, y + h, rr);
+        ctx.arcTo(x, y + h, x, y, rr);
+        ctx.arcTo(x, y, x + w, y, rr);
+        ctx.closePath();
+        if (fill) ctx.fill();
+      }
+
+      function generateInfiniteChunk(level) {
+        const startX = level.generatedUntil + 120;
+        const patterns = [
+          { gaps: [130, 150, 140], widths: [330, 360, 390], mechanic: 'conveyor' },
+          { gaps: [120, 140, 130], widths: [300, 320, 350], mechanic: 'jump' },
+          { gaps: [140, 130, 150], widths: [340, 360, 380], mechanic: 'crumble' },
+          { gaps: [120, 130, 120], widths: [320, 340, 360], mechanic: 'slick' }
+        ];
+        const pick = patterns[Math.floor(Math.random() * patterns.length)];
+        let x = startX;
+        for (let i = 0; i < pick.widths.length; i++) {
+          const width = pick.widths[i] + Math.floor(Math.random() * 30);
+          const s = seg(x, width);
+          if (pick.mechanic === 'conveyor' && i !== 1) s.conveyor = i % 2 === 0 ? 130 : -130;
+          if (pick.mechanic === 'jump' && i === 1) s.jumpPad = { x: x + 90, w: 70, boost: 900 };
+          if (pick.mechanic === 'crumble' && i === 1) s.crumble = { x: x + 100, w: 90, timer: 0.5, falling: false, triggered: false, t: 0 };
+          level.segments.push(s);
+          if (pick.mechanic === 'slick' || Math.random() < 0.55) {
+            level.slickZones.push(slick(x + 70, FLOOR_Y - 6, Math.min(150, width - 90), 0.58 + Math.random() * 0.2, 'Random sheen'));
+          }
+          if (Math.random() < 0.45) level.stars.push(star(x + width * 0.55, FLOOR_Y - 120 - Math.random() * 20));
+          x += width + pick.gaps[i];
+        }
+        level.checkpoints.push(cp(startX + 20, FLOOR_Y - 90));
+        level.generatedUntil = x;
+        level.worldWidth = x + 400;
+      }
+
+      function loop(ts) {
+        if (!lastTime) lastTime = ts;
+        const dt = Math.min(0.033, (ts - lastTime) / 1000);
+        lastTime = ts;
+        accumulator += dt;
+        while (accumulator >= fixedDt) {
+          update(fixedDt);
+          updateEffects(fixedDt);
+          accumulator -= fixedDt;
+        }
+        draw();
+        input.justJump = false;
+        requestAnimationFrame(loop);
+      }
+
+      function setKey(code, down) {
+        if (code === 'KeyA' || code === 'ArrowLeft') input.left = down;
+        if (code === 'KeyD' || code === 'ArrowRight') input.right = down;
+        if (code === 'KeyW' || code === 'ArrowUp' || code === 'Space') {
+          if (down && !input.jump) input.justJump = true;
+          input.jump = down;
+        }
+      }
+
+      window.addEventListener('keydown', e => {
+        if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'Space'].includes(e.code)) e.preventDefault();
+        if (e.code === 'Escape') { if (state.inLevel && !state.complete) togglePause(); return; }
+        if (e.code === 'KeyR' && state.inLevel) { startLevel(state.levelIndex + 1); return; }
+        setKey(e.code, true);
+      }, { passive: false });
+      window.addEventListener('keyup', e => setKey(e.code, false));
+
+      openMenu();
+      requestAnimationFrame(loop);
+    })();
+  </script>
+</body>
+</html>
